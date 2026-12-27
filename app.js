@@ -11,7 +11,7 @@
   var GIST_FILE = 'listening.json';
   var API = 'https://api.github.com';
   var WD_S = ['日', '一', '二', '三', '四', '五', '六'];
-  var APP_VERSION = 'v1.2.1 · 2026-12-27 23:26:12';
+  var APP_VERSION = 'v1.2.2 · 2026-12-27 23:34:18';
   var DB = null;
 
   /* ---------------- 工具 ---------------- */
