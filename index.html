@@ -68,7 +68,7 @@ a{color:var(--acd);}
 .sec-h h2{font-size:14px;}
 .sec-n{font-size:11.5px;color:var(--mut);}
 .sec-add{margin-left:auto;}
-.mcard{border:1px solid var(--line);border-radius:14px;background:var(--sur);padding:12px 14px;}
+.mcard{border:1px solid var(--line);border-radius:14px;background:var(--sur);padding:12px 14px;cursor:pointer;}
 .mcard + .mcard{margin-top:8px;}
 .mcard.done{opacity:.62;border-style:dashed;}
 .mc-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
@@ -113,7 +113,7 @@ a{color:var(--acd);}
 .ymbar{display:inline-flex;align-items:center;gap:5px;background:var(--sur);border:1px solid var(--line);border-radius:999px;padding:3px 6px;}
 .ymbar button{border:0;background:var(--bg);width:24px;height:24px;border-radius:50%;color:var(--ink2);font-size:13px;}
 .ymbar select{border:0;background:var(--bg);color:var(--ink);border-radius:999px;font-size:12px;padding:4px 8px;}
-.ymbar .today-link{border:0;background:transparent;color:var(--acd);font-size:11.5px;padding:0 4px;}
+.ymbar .today-link{border:0;background:transparent;color:var(--acd);font-size:11.5px;padding:0 4px;width:auto;height:auto;border-radius:6px;white-space:nowrap;line-height:1.6;}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px;}
 .stat{background:var(--sur);border:1px solid var(--line);border-radius:12px;padding:10px 12px;}
 .stat span{display:block;font-size:11.5px;color:var(--mut);}
@@ -131,7 +131,8 @@ a{color:var(--acd);}
 .cell.today{box-shadow:0 0 0 2px var(--ac);}
 .cell.mute{opacity:.38;}
 .cell.out{visibility:hidden;}
-.brow{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:7px;}
+.brow{display:flex;align-items:center;gap:8px;font-size:12px;margin-top:7px;cursor:pointer;}
+.brow:hover .btitle{color:var(--acd);}
 .btitle{width:min(52%,260px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .bar{height:8px;background:var(--ac);border-radius:4px;flex:0 0 auto;}
 .bmin{margin-left:auto;color:var(--mut);white-space:nowrap;}
@@ -209,6 +210,10 @@ textarea.tta{min-height:62px;resize:vertical;}
 .seg button{border:0;background:transparent;color:var(--mut);font-size:12px;padding:5px 12px;}
 .seg button.on{background:var(--acl);color:var(--acd);font-weight:600;}
 
+/* ---- 版本号（右下角） ---- */
+.ver{position:fixed;right:10px;bottom:6px;z-index:40;font-size:10px;line-height:1.2;color:var(--mut);opacity:.75;
+  pointer-events:none;font-variant-numeric:tabular-nums;}
+
 /* ---- toast / fx ---- */
 .toast{position:fixed;left:50%;bottom:86px;transform:translate(-50%,10px);z-index:90;background:rgba(20,20,20,.92);
   color:#fff;font-size:12.5px;padding:8px 16px;border-radius:20px;opacity:0;pointer-events:none;transition:.2s;max-width:86vw;text-align:center;}
@@ -228,6 +233,7 @@ textarea.tta{min-height:62px;resize:vertical;}
   .btitle{width:48%;}
   .mc-f{gap:6px;}
   .tgrid{grid-template-columns:repeat(3,1fr);}
+  .ver{bottom:58px;right:8px;}
 }
 </style>
 </head>
@@ -277,6 +283,7 @@ textarea.tta{min-height:62px;resize:vertical;}
 
 <div class="fxLayer" id="fxLayer"><div class="fxStage" id="fxStage"></div></div>
 <div class="toast" id="toast"></div>
+<div class="ver" id="appVer">v1.0 · build 1227-1600</div>
 
 <script src="themes.js"></script>
 <script src="fx.js"></script>
