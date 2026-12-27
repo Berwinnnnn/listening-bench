@@ -490,7 +490,7 @@
     }
     var urlLine = it.link ? '<div class="mc-url">' + esc(it.link) + '</div>' : '';
     var noteLine = it.note ? '<div class="mc-note"><b>备注</b>' + esc(it.note) + '</div>' : '';
-    return '<div class="mcard' + (done ? ' done' : '') + '">' +
+    return '<div class="mcard' + (done ? ' done' : '') + '" data-act="openDetail" data-id="' + it.id + '">' +
       '<div class="mc-h"><span class="mc-title" data-act="openDetail" data-id="' + it.id + '">' + esc(it.title) + '</span>' + tag + warn + '</div>' +
       urlLine + noteLine + steps +
       '<div class="mc-f"><span class="mc-time">本篇 ' + fmtDurShort(sumSec(it)) + '</span>' + timerBox(it) + '</div></div>';
@@ -619,7 +619,7 @@
     var bars = live.filter(function (it) { return sumSec(it) > 0; }).sort(function (a, b) { return sumSec(b) - sumSec(a); });
     var barsHtml = bars.length ? bars.map(function (it) {
       var s = sumSec(it), w = Math.max(4, Math.round(s / maxS * 100));
-      return '<div class="brow"><span class="btitle">' + esc(it.title) + '</span>' +
+      return '<div class="brow" data-act="openDetail" data-id="' + it.id + '"><span class="btitle">' + esc(it.title) + '</span>' +
         '<span style="flex:1;min-width:0"><span class="bar" style="width:' + Math.min(100, w) + '%"></span></span>' +
         '<span class="bmin">' + fmtDurShort(s) + '</span></div>';
     }).join('') : '<div class="empty">还没有计时记录。</div>';
