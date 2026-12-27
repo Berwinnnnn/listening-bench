@@ -11,7 +11,7 @@
   var GIST_FILE = 'listening.json';
   var API = 'https://api.github.com';
   var WD_S = ['日', '一', '二', '三', '四', '五', '六'];
-  var APP_VERSION = 'v1.1.0 · 2026-12-27 16:20:42';
+  var APP_VERSION = 'v1.2.0 · 2026-12-27 19:51:50';
   var DB = null;
 
   /* ---------------- 工具 ---------------- */
@@ -58,7 +58,7 @@
     return {
       v: 1, u: 0,
       config: { rounds: 4, perRound: 5, read: 5, retell: 5, theme: 's01', cfgU: 0, themeU: 0 },
-      items: [], checkins: {}, timer: null
+      items: [], checkins: {}, checkinSig: {}, timer: null
     };
   }
   function validTheme(id) {
@@ -131,11 +131,13 @@
     b.items = (Array.isArray(o.items) ? o.items : []).map(normItem);
     var ck = o.checkins || {};
     Object.keys(ck).forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(k)) b.checkins[k] = num(ck[k], 1); });
+    var cs = o.checkinSig || {};
+    Object.keys(cs).forEach(function (k) { if (/^\d{4}-\d{2}-\d{2}$/.test(k)) b.checkinSig[k] = String(cs[k] || ''); });
     b.timer = normTimer(o.timer);
     return b;
   }
   function payloadDoc(db) {
-    return { v: 1, u: db.u, config: db.config, items: db.items, checkins: db.checkins };
+    return { v: 1, u: db.u, config: db.config, items: db.items, checkins: db.checkins, checkinSig: db.checkinSig || {} };
   }
   function loadDB() {
     try {
@@ -210,13 +212,22 @@
       return (it.records || []).some(function (r) { return r.date === t; });
     });
   }
+  /* 今天任务状态指纹：进度 / 内容增删变了 → 已打卡也要可以再打一次 */
+  function todaySig() {
+    return liveItems().slice().sort(function (a, b) { return a.id < b.id ? -1 : 1; })
+      .map(function (it) { return it.id + ':' + it.read + ':' + it.retell + ':' + (it.rounds || []).join(','); }).join('|');
+  }
   function checkinState() {
     var t = todayStr();
-    if (DB.checkins[t]) return { k: 'done' };
     var n = pendingItems(t).length;
     if (n > 0) return { k: 'pending', n: n };
-    if (hasActivityToday()) return { k: 'ready' };
-    return { k: 'none' };
+    if (!hasActivityToday()) return { k: 'none' };
+    if (DB.checkins[t]) {
+      var sig = DB.checkinSig && DB.checkinSig[t];
+      if (!sig || sig === todaySig()) return { k: 'done' };
+      return { k: 'ready', again: true };
+    }
+    return { k: 'ready' };
   }
 
   /* 可编辑性（顺序硬锁 / 只有当前这一轮可改） */
@@ -314,7 +325,10 @@
     });
     out.items = order.map(function (id) { return map[id]; });
     Object.keys(A.checkins).concat(Object.keys(B.checkins)).forEach(function (k) {
-      out.checkins[k] = Math.max(A.checkins[k] || 0, B.checkins[k] || 0);
+      var ta = A.checkins[k] || 0, tb = B.checkins[k] || 0;
+      out.checkins[k] = Math.max(ta, tb);
+      var src = tb > ta ? B : A;
+      out.checkinSig[k] = (src.checkinSig && src.checkinSig[k]) || '';
     });
     out.timer = A.timer;
     return out;
@@ -500,8 +514,8 @@
   /* ---------------- 渲染：今日 ---------------- */
   function checkinHtml() {
     var st = checkinState();
-    if (st.k === 'done') return '<span class="status">已打卡 ✓ · 连续 ' + streak() + ' 天</span>';
-    if (st.k === 'ready') return '<button class="btn acc" data-act="checkin">立即打卡</button>';
+    if (st.k === 'done') return '<button class="status status-btn" data-act="checkin" title="再点一下重播打卡动效">已打卡 ✓ · 连续 ' + streak() + ' 天</button>';
+    if (st.k === 'ready') return '<button class="btn acc" data-act="checkin">' + (st.again ? '再次打卡' : '立即打卡') + '</button>';
     if (st.k === 'pending') return '<span class="status" title="还差 ' + st.n + ' 篇">今日打卡 · 未达成</span>';
     return '<span class="status">今日打卡 · 暂无任务</span>';
   }
@@ -1018,16 +1032,21 @@
     DB.config.theme = validTheme(id); DB.config.themeU = Date.now(); DB.u = DB.config.themeU;
     applyTheme(DB.config.theme); save(); renderTheme(); toast('已换肤');
   }
+  function playCheckinFx() {
+    if (!window.SB_FX) return;
+    try { window.SB_FX.play(DB.config.theme, { words: Math.round(todaySec() / 60), streak: streak(), pct: 100 }); } catch (e) { }
+  }
   function doCheckin() {
-    var t = todayStr();
-    if (DB.checkins[t]) return;
-    if (checkinState().k !== 'ready') return;
-    DB.checkins[t] = Date.now(); DB.u = Date.now();
+    var t = todayStr(), st = checkinState();
+    if (st.k === 'done') { playCheckinFx(); return; }   /* 已打卡：再点只重播动效，不改数据 */
+    if (st.k !== 'ready') return;
+    DB.checkins[t] = Date.now();
+    if (!DB.checkinSig) DB.checkinSig = {};
+    DB.checkinSig[t] = todaySig();
+    DB.u = Date.now();
     save(); renderToday(); renderSideFt();
-    if (window.SB_FX) {
-      try { window.SB_FX.play(DB.config.theme, { words: Math.round(todaySec() / 60), streak: streak(), pct: 100 }); } catch (e) { }
-    }
-    toast('打卡成功！');
+    playCheckinFx();
+    toast(st.again ? '再次打卡成功！' : '打卡成功！');
   }
   function delRecord(itemId, rid) {
     var it = getItem(itemId); if (!it) return;
