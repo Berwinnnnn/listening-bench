@@ -11,7 +11,7 @@
   var GIST_FILE = 'listening.json';
   var API = 'https://api.github.com';
   var WD_S = ['日', '一', '二', '三', '四', '五', '六'];
-  var APP_VERSION = 'v1.2.2 · 2026-12-27 23:34:18';
+  var APP_VERSION = 'v1.3.0 · 2026-12-27 23:57:08';
   var DB = null;
 
   /* ---------------- 工具 ---------------- */
@@ -481,19 +481,43 @@
     }
     return '<button class="btn slim" data-act="start" data-id="' + it.id + '">▶ 开始计时</button>';
   }
+  /* 完成态里的只读进度：全亮圆点 + ✓（不可点，点它只会打开详情） */
+  function doneStepHtml(name, count, target) {
+    return '<span class="step done ro"><b>' + name + '</b>' + dotsHtml(count, target) +
+      '<span class="tick">✓</span><span class="cnt">' + count + '/' + target + '</span></span>';
+  }
+  /* 今天的熏听轮已经做完（没有待办，且今天点过）→ 仍留在「今日熏听」里，显示完成态 */
+  function listenDoneToday(it, t) {
+    if (it.start >= t || it.lastAct !== t || !day0Done(it)) return -1;
+    var p = it.plan, hit = -1;
+    for (var r = 1; r < p.rounds; r++) {
+      if (addDays(it.start, r) <= t && (it.rounds[r] || 0) >= p.perRound && r > hit) hit = r;
+    }
+    return hit;
+  }
   function cardHtml(it, mode) {
     var t = todayStr(), di = dueInfo(it, t), done = itemDone(it);
+    var dk = '', dRound = -1;   /* dk: 'new' = 新学四项完成；'listen' = 今天这一轮熏听完成 */
+    if (mode === 'new') { if (day0Done(it)) dk = 'new'; }
+    else if (!di) { dRound = listenDoneToday(it, t); if (dRound >= 0) dk = 'listen'; }
+    var okTag = '<span class="mc-tag ok">今日已完成</span>';
     var tag = '', warn = '';
-    if (mode === 'new') {
-      tag = '<span class="mc-tag">第 1 天</span>';
-      if (day0Done(it)) tag += '<span class="mc-tag ok">今日已完成</span>';
-    } else {
+    if (dk === 'listen') tag = okTag;
+    else if (dk === 'new') tag = '<span class="mc-tag">第 1 天</span>' + okTag;
+    else if (mode === 'new') tag = '<span class="mc-tag">第 1 天</span>';
+    else {
       if (!day0Done(it)) tag = '<span class="mc-tag">第 1 天</span>';
       else tag = '<span class="mc-tag">第 ' + ((di ? di.round : curRound(it)) + 1) + ' 轮</span>';
       if (di && di.overdue > 0) warn = '<span class="mc-tag warn">逾期 ' + di.overdue + ' 天</span>';
     }
     var steps;
-    if (!day0Done(it)) {
+    if (dk === 'new') {
+      steps = '<div class="steps">' + understandHtml(it) +
+        doneStepHtml('跟读', it.read, it.plan.read) + doneStepHtml('复述', it.retell, it.plan.retell) +
+        doneStepHtml('熏听 第1轮', it.plan.perRound, it.plan.perRound) + '</div>';
+    } else if (dk === 'listen') {
+      steps = '<div class="steps">' + doneStepHtml('熏听 第 ' + (dRound + 1) + ' 轮', it.plan.perRound, it.plan.perRound) + '</div>';
+    } else if (!day0Done(it)) {
       steps = '<div class="steps">' + understandHtml(it) +
         stepHtml(it, 'read', 0, !canEditRead(it)) +
         stepHtml(it, 'retell', 0, !canEditRetell(it)) +
@@ -505,8 +529,10 @@
     }
     var urlLine = it.link ? '<div class="mc-url">' + esc(it.link) + '</div>' : '';
     var noteLine = it.note ? '<div class="mc-note"><b>备注</b>' + esc(it.note) + '</div>' : '';
-    return '<div class="mcard' + (done ? ' done' : '') + '" data-act="openDetail" data-id="' + it.id + '">' +
-      '<div class="mc-h"><span class="mc-title" data-act="openDetail" data-id="' + it.id + '">' + esc(it.title) + '</span>' + tag + warn + '</div>' +
+    return '<div class="mcard' + (dk ? ' done-today' : '') + (done && !dk ? ' done' : '') + '" data-act="openDetail" data-id="' + it.id + '">' +
+      '<div class="mc-h">' + (dk ? '<span class="mc-ok">✓</span>' : '') +
+      '<span class="mc-title" data-act="openDetail" data-id="' + it.id + '">' + esc(it.title) + '</span>' + tag + warn +
+      '<span class="mc-detail">详情 ›</span></div>' +
       urlLine + noteLine + steps +
       '<div class="mc-f"><span class="mc-time">本篇 ' + fmtDurShort(sumSec(it)) + '</span>' + timerBox(it) + '</div></div>';
   }
@@ -522,12 +548,13 @@
   function renderToday() {
     var t = todayStr(), d = new Date();
     var todayNew = liveItems().filter(function (it) { return it.start === t; });
-    var older = liveItems().filter(function (it) { return it.start < t && !!dueInfo(it, t); });
-    older.sort(function (a, b) { return a.start < b.start ? -1 : (a.start > b.start ? 1 : 0); });
+    var dueList = liveItems().filter(function (it) { return it.start < t && !!dueInfo(it, t); });
+    dueList.sort(function (a, b) { return a.start < b.start ? -1 : (a.start > b.start ? 1 : 0); });
+    var older = dueList.concat(liveItems().filter(function (it) { return it.start < t && !dueInfo(it, t) && listenDoneToday(it, t) >= 0; }));
     var html = '<div class="top"><div><h1>今天 · ' + (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + WD_S[d.getDay()] + '</h1>' +
       '<div class="ov-row">' +
       '<div class="ovc"><b>' + todayNew.length + '</b><span>篇 · 今日新学</span></div>' +
-      '<div class="ovc"><b>' + older.length + '</b><span>篇 · 到期熏听</span></div>' +
+      '<div class="ovc"><b>' + dueList.length + '</b><span>篇 · 到期熏听</span></div>' +
       '</div></div>' +
       '<div class="top-r"><span class="chip">今日 ' + fmtDurShort(todaySec()) + ' · 累计 ' + fmtDur(totalSec()) + '</span>' + checkinHtml() + '</div></div>';
     html += '<div class="sec-h"><h2>今日新学</h2><span class="sec-n">' + todayNew.length + ' 篇</span>' +
@@ -535,7 +562,7 @@
     if (todayNew.length) html += todayNew.map(function (it) { return cardHtml(it, 'new'); }).join('');
     else html += '<div class="empty">今天还没新增内容；点「＋ 新增内容」开始。</div>';
     if (older.length) {
-      html += '<div class="sec-h"><h2>今日熏听</h2><span class="sec-n">' + older.length + ' 篇到期</span></div>';
+      html += '<div class="sec-h"><h2>今日熏听</h2><span class="sec-n">' + dueList.length + ' 篇到期</span></div>';
       html += older.map(function (it) { return cardHtml(it, 'listen'); }).join('');
     }
     $('view-today').innerHTML = html;
@@ -603,17 +630,20 @@
     });
     return n;
   }
-  function recRowHtml(x, showDate) {
-    var it = x.it, r = x.r;
-    var range = (r.startTs && r.endTs) ? hhmm(r.startTs) + '–' + hhmm(r.endTs) : '';
-    var timeTxt = showDate ? (mmdd(r.date) + (range ? ' ' + range : '')) : (range || '—');
-    var stageTag = recStage(it, r) === 'new' ? '<span class="rtag-new">新学</span>' : '<span class="rtag-listen">熏听</span>';
-    return '<div class="rrow" data-act="openDetail" data-id="' + it.id + '">' +
-      '<span class="rtime">' + timeTxt + '</span>' +
-      '<span class="rtitle">' + esc(it.title) + '</span>' + stageTag +
-      (r.manual ? '<span class="rtag manual">补记</span>' : '<span class="rtag">自动</span>') +
-      '<span class="rdur">' + fmtDurShort(r.sec || 0) + '</span>' +
-      '<span class="rgo">详情 ›</span></div>';
+  /* 练习记录按内容名称汇总：一行一篇，时长 = 所选范围（当天 / 本月）内这一篇的合计 */
+  function aggRowHtml(a) {
+    var tags = (a['new'] ? '<span class="rtag-new">新学</span>' : '') + (a.listen ? '<span class="rtag-listen">熏听</span>' : '');
+    return '<div class="rrow" data-act="openDetail" data-id="' + a.it.id + '">' +
+      '<span class="rtitle">' + esc(a.it.title) + '</span>' + tags +
+      '<span class="rdur">' + fmtDurShort(a.sec) + '</span><span class="rgo">详情 ›</span></div>';
+  }
+  /* 本周：周一 00:00 到今天；标签随当前日期变化（同月 12.21–12.27，跨月 12.28–1.3） */
+  function weekInfo() {
+    var d = new Date(), off = (d.getDay() + 6) % 7;
+    var mon = new Date(d.getFullYear(), d.getMonth(), d.getDate() - off);
+    var sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+    var md = function (x) { return (x.getMonth() + 1) + '.' + x.getDate(); };
+    return { from: ds(mon), to: ds(d), label: md(mon) + '–' + md(sun) };
   }
   function renderReview() {
     var st = ensureReview();
@@ -668,51 +698,25 @@
     for (var k = 0; k < tail; k++) cal += '<div class="cell out"></div>';
     cal += '</div>';
 
-    var maxS = 0;
-    live.forEach(function (it) { var s = sumSec(it); if (s > maxS) maxS = s; });
-    var bars = live.filter(function (it) { return sumSec(it) > 0; }).sort(function (a, b) { return sumSec(b) - sumSec(a); });
-    var barsHtml = bars.length ? bars.map(function (it) {
-      var s = sumSec(it), w = Math.max(4, Math.round(s / maxS * 100));
-      return '<div class="brow" data-act="openDetail" data-id="' + it.id + '"><span class="btitle">' + esc(it.title) + '</span>' +
-        '<span style="flex:1;min-width:0"><span class="bar" style="width:' + Math.min(100, w) + '%"></span></span>' +
-        '<span class="bmin">' + fmtDurShort(s) + '</span></div>';
-    }).join('') : '<div class="empty">还没有计时记录。</div>';
 
     var tabsHtml = '<span class="rv-tabs">' +
       '<button data-act="rvMode" data-mode="sel"' + (st.mode === 'sel' ? ' class="on"' : '') + '>按选中日期</button>' +
       '<button data-act="rvMode" data-mode="month"' + (st.mode === 'month' ? ' class="on"' : '') + '>按本月</button></span>';
-    function byTimeDesc(a, b) {
-      var ta = a.r.startTs || 0, tb = b.r.startTs || 0;
-      if (ta !== tb) return tb - ta;
-      return a.r.date < b.r.date ? 1 : (a.r.date > b.r.date ? -1 : 0);
-    }
-    var recPanel;
-    if (st.mode === 'month') {
-      var mRecs = recs.slice().sort(function (a, b) {
-        if (a.r.date !== b.r.date) return a.r.date < b.r.date ? 1 : -1;
-        return byTimeDesc(a, b);
-      });
-      var mCnt = recCounts(mRecs), bodyM = '', lastDate = '';
-      mRecs.forEach(function (x) {
-        if (x.r.date !== lastDate) {
-          lastDate = x.r.date;
-          var dt = new Date(x.r.date + 'T00:00:00');
-          var dayN = mRecs.filter(function (z) { return z.r.date === lastDate; }).length;
-          bodyM += '<div class="rdayh">' + mmdd(lastDate) + ' 周' + WD_S[dt.getDay()] + ' · ' + dayN + ' 条</div>';
-        }
-        bodyM += recRowHtml(x, false);
-      });
-      recPanel = '<div class="panel"><div class="panel-h">练习记录</div>' +
-        '<div class="rv-hd"><span class="rv-count">本月 新学 ' + mCnt['new'] + ' 篇 · 熏听 ' + mCnt.listen + ' 篇</span>' + tabsHtml + '</div>' +
-        (bodyM || '<div class="empty">这个月还没有记录。</div>') + '</div>';
-    } else {
-      var dRecs = recs.filter(function (x) { return x.r.date === st.sel; }).sort(byTimeDesc);
-      var dCnt = recCounts(dRecs);
-      var bodyD = dRecs.map(function (x) { return recRowHtml(x, true); }).join('');
-      recPanel = '<div class="panel"><div class="panel-h">练习记录</div>' +
-        '<div class="rv-hd"><span class="rv-count">当天 新学 ' + dCnt['new'] + ' 篇 · 熏听 ' + dCnt.listen + ' 篇</span>' + tabsHtml + '</div>' +
-        (bodyD || '<div class="empty">这天没有记录。</div>') + '</div>';
-    }
+    var scope = st.mode === 'month' ? recs : recs.filter(function (x) { return x.r.date === st.sel; });
+    var agg = {}, rows = [];
+    scope.forEach(function (x) {
+      var a = agg[x.it.id] = agg[x.it.id] || { it: x.it, sec: 0, 'new': false, listen: false };
+      a.sec += x.r.sec || 0;
+      a[recStage(x.it, x.r)] = true;
+    });
+    Object.keys(agg).forEach(function (k) { rows.push(agg[k]); });
+    rows.sort(function (a, b) { return b.sec - a.sec; });
+    var cnt = recCounts(scope);
+    var body = rows.map(aggRowHtml).join('');
+    var recPanel = '<div class="panel"><div class="panel-h">练习记录</div>' +
+      '<div class="rv-hd"><span class="rv-count">' + (st.mode === 'month' ? '本月' : '当天') + ' 新学 ' + cnt['new'] + ' 篇 · 熏听 ' + cnt.listen + ' 篇</span>' + tabsHtml + '</div>' +
+      (body || '<div class="empty">' + (st.mode === 'month' ? '这个月还没有记录。' : '这天没有记录。') + '</div>') +
+      '<div class="hint" style="margin-top:6px">按内容名称汇总，时长是所选范围内的合计；点一行进详情看逐条时间记录。</div></div>';
 
     var html = '<div class="top"><div><h1>回顾</h1><div class="subtxt">按时间看 · 每天练了多久</div></div>' +
       '<div class="top-r review-top"><span class="ymbar">' +
@@ -721,13 +725,23 @@
       '<select id="rvMonth" data-act="rvPick">' + mOpts + '</select>' +
       '<button data-act="rvNext" title="下一月">›</button>' +
       '<button class="today-link" data-act="rvNow">回到本月</button></span></div></div>';
-    html += '<div class="stats"><div class="stat"><span>本月练习</span><b>' + fmtDur(mSec) + '</b></div>' +
+    var wk = weekInfo(), wkSec = 0, allSec = 0;
+    live.forEach(function (it) {
+      (it.records || []).forEach(function (r) {
+        var s = r.sec || 0;
+        allSec += s;
+        if (r.date >= wk.from && r.date <= wk.to) wkSec += s;
+      });
+    });
+    html += '<div class="stats st5">' +
+      '<div class="stat"><span>总练习时长</span><b>' + fmtDur(allSec) + '</b></div>' +
+      '<div class="stat"><span>本周练习</span><b>' + fmtDur(wkSec) + '</b><em>' + wk.label + '</em></div>' +
+      '<div class="stat"><span>本月练习</span><b>' + fmtDur(mSec) + '</b></div>' +
       '<div class="stat"><span>本月打卡成功</span><b>' + ckDays + ' 天</b></div>' +
       '<div class="stat"><span>本月新学</span><b>' + newN + ' 篇</b></div></div>';
     html += '<div class="panel"><div class="panel-h">每日练习时长 · ' + y + ' 年 ' + (m + 1) + ' 月</div>' + cal +
       '<div class="hint" style="margin-top:6px">颜色越深练得越久；点某天选中它，今天描边。</div></div>';
     html += recPanel;
-    html += '<div class="panel"><div class="panel-h">每篇累计时长（全部）</div>' + barsHtml + '</div>';
     $('view-review').innerHTML = html;
   }
 
