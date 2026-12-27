@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>听力练习工作台</title>
+<link rel="icon" type="image/png" sizes="64x64" href="icon-64.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{
   --bg:#141414; --sur:#1E1E1E; --ink:#F5F5F0; --ink2:#CFCFC6; --mut:#8C8C82; --line:#2E2E2E;
@@ -24,8 +28,8 @@ a{color:var(--acd);}
 .side{width:200px;flex:0 0 200px;background:var(--sur);border-right:1px solid var(--line);
   display:flex;flex-direction:column;padding:16px 10px 12px;gap:4px;}
 .brand{display:flex;align-items:center;gap:8px;padding:2px 8px 14px;}
-.logo{width:32px;height:32px;border-radius:10px;background:var(--ac);color:var(--onac);display:flex;align-items:center;
-  justify-content:center;font-weight:700;font-size:15px;flex:0 0 32px;}
+.logo{width:32px;height:32px;border-radius:10px;background:var(--ac);overflow:hidden;flex:0 0 32px;}
+.logo img{display:block;width:100%;height:100%;object-fit:cover;}
 .bn{font-size:13px;font-weight:700;line-height:1.25;}
 .bn small{display:block;font-size:10px;font-weight:400;color:var(--mut);margin-top:2px;}
 .nav{display:flex;flex-direction:column;gap:3px;}
@@ -278,7 +282,7 @@ textarea.tta{min-height:62px;resize:vertical;}
 <div class="app">
   <aside class="side">
     <div class="brand">
-      <div class="logo">练</div>
+      <div class="logo"><img src="icon-192.png" alt="听力练习工作台"></div>
       <div class="bn">听力练习工作台<small>二加五加五加二十</small></div>
     </div>
     <nav class="nav" id="sideNav">
@@ -319,10 +323,10 @@ textarea.tta{min-height:62px;resize:vertical;}
 
 <div class="fxLayer" id="fxLayer"><div class="fxStage" id="fxStage"></div></div>
 <div class="toast" id="toast"></div>
-<div class="ver" id="appVer">v1.2.0 · build 1227-1951</div>
+<div class="ver" id="appVer">v1.2.1 · build 1227-2326</div>
 
 <script src="themes.js"></script>
 <script src="fx.js"></script>
-<script src="app.js?v=1951"></script>
+<script src="app.js?v=2326"></script>
 </body>
 </html>
