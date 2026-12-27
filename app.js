@@ -11,6 +11,7 @@
   var GIST_FILE = 'listening.json';
   var API = 'https://api.github.com';
   var WD_S = ['日', '一', '二', '三', '四', '五', '六'];
+  var APP_VERSION = 'v1.0.1 · 2026-12-27 16:06:18';
   var DB = null;
 
   /* ---------------- 工具 ---------------- */
@@ -669,6 +670,7 @@
       '<button class="btn slim" data-act="exportDB">导出备份 JSON</button>' +
       '<label class="btn slim" style="display:inline-flex;align-items:center">导入备份<input type="file" id="importFile" accept=".json,application/json" hidden></label>' +
       '</div><p class="hint">导出的是全部数据（内容、进度、时间记录、打卡），导入会覆盖当前数据。</p></div>';
+    html += '<div class="sbox"><h3>版本</h3><p class="hint" id="verTxt" style="margin:0;font-size:12px">' + APP_VERSION + '</p></div>';
     $('view-settings').innerHTML = html;
     renderSyncMini();
   }
