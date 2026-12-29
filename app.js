@@ -11,7 +11,7 @@
   var GIST_FILE = 'listening.json';
   var API = 'https://api.github.com';
   var WD_S = ['日', '一', '二', '三', '四', '五', '六'];
-  var APP_VERSION = 'v1.3.0 · 2026-12-27 23:57:08';
+  var APP_VERSION = 'v1.4.0 · 2026-12-30 00:27:40';
   var DB = null;
 
   /* ---------------- 工具 ---------------- */
@@ -95,7 +95,7 @@
       return {
         id: r.id || uid('r'), date: r.date || todayStr(),
         startTs: num(r.startTs, 0), endTs: num(r.endTs, 0),
-        sec: Math.max(0, Math.round(num(r.sec, 0))), manual: !!r.manual
+        sec: Math.max(0, Math.round(num(r.sec, 0))), manual: !!r.manual, round: num(r.round, -1)
       };
     });
     return {
@@ -112,7 +112,9 @@
       rounds: rounds,
       records: recs,
       deleted: !!it.deleted,
-      lastAct: String(it.lastAct || '')
+      lastAct: String(it.lastAct || ''),
+      lastRoundDate: String(it.lastRoundDate || ''),
+      lastRound: num(it.lastRound, -1)
     };
   }
   function normTimer(t) {
@@ -175,6 +177,7 @@
   /* 今天该做：未完成的当前任务；落后则顺延（overdue 天数） */
   function dueInfo(it, t) {
     if (it.deleted || itemDone(it)) return null;
+    if (it.lastRoundDate === t) return null;
     if (it.start > t) return null;
     if (!day0Done(it)) return { stage: 'new', round: 0, overdue: Math.max(0, diffDays(it.start, t)) };
     var r = curRound(it);
@@ -266,6 +269,9 @@
     el.dataset.s = id;
     var map = { bg: c.bg, sur: c.sur, ink: c.ink, ink2: c.ink2, mut: c.mut, line: c.line, ac: c.ac, acd: c.acd, acl: c.acl, alt: c.alt, onac: c.onac };
     Object.keys(map).forEach(function (k) { if (map[k]) el.style.setProperty('--' + k, map[k]); });
+    /* 轮次颜色从主题主色派生：保持 5 色可区分，深浅主题都能读 */
+    var rounds = id === 's08' || id === 's16' || id === 's19' ? ['#E07A74','#D89A4A','#6FA8D8','#A58BD6','#60B39A'] : ['#C25757','#CF7D2A','#3B78B5','#6B46C1','#2F8A72'];
+    rounds.forEach(function (v, i) { el.style.setProperty('--round-' + (i + 1), v); });
     el.style.setProperty('--fam', f.fam || '-apple-system,"PingFang SC","Microsoft YaHei",Helvetica,Arial,sans-serif');
     el.style.setProperty('--num', f.num || 'inherit');
   }
@@ -421,10 +427,11 @@
     var tm = DB.timer; if (!tm) return 0;
     var el = timerElapsed(tm, Date.now());
     var itemId = tm.itemId, first = tm.firstStart, now = Date.now();
+    var timedItem = getItem(itemId), timedRound = timedItem ? curRound(timedItem) : -1;
     DB.timer = null;
     var it = getItem(itemId);
     if (it && el >= 1000) {
-      it.records.push({ id: uid('r'), date: todayStr(), startTs: first, endTs: now, sec: Math.round(el / 1000), manual: false });
+      it.records.push({ id: uid('r'), date: todayStr(), startTs: first, endTs: now, sec: Math.round(el / 1000), manual: false, round: timedRound });
       it.u = now; DB.u = now;
     }
     rawSave();
@@ -454,17 +461,18 @@
     return '<span class="step' + (it.read > 0 ? ' done' : '') + '"><b>理解</b>' +
       (it.read > 0 ? '<span class="tick">✓</span><span class="cnt">2/2</span>' : '<span class="cnt">2 遍（自己完成）</span>') + '</span>';
   }
+  function roundColorClass(r) { return r >= 0 ? ' round-' + ((r % 5) + 1) : ''; }
   function stepHtml(it, kind, round, locked, label) {
     var p = it.plan;
     var target = kind === 'read' ? p.read : (kind === 'retell' ? p.retell : p.perRound);
     var count = kind === 'read' ? it.read : (kind === 'retell' ? it.retell : (it.rounds[round] || 0));
     var name = label || (kind === 'read' ? '跟读' : (kind === 'retell' ? '复述' : '熏听'));
     var done = count >= target;
-    var cls = 'step' + (locked ? ' lock' : '') + (done ? ' done' : '');
-    return '<div class="' + cls + '" data-act="step" data-id="' + it.id + '" data-kind="' + kind + '" data-round="' + round + '" data-target="' + target + '">' +
+    var cls = 'step' + (locked ? ' lock' : '') + (done ? ' done' : '') + (kind === 'listen' ? roundColorClass(round) : '');
+    return '<div class="' + cls + '" data-act="step" data-id="' + it.id + '" data-kind="' + kind + '" data-round="' + round + '" data-target="' + target + '" data-count="' + count + '">' +
       '<b>' + name + '</b>' + dotsHtml(count, target) +
       (done ? '<span class="tick">✓</span>' : '') +
-      '<span class="cnt">' + count + '/' + target + '</span></div>';
+      '<span class="cnt">' + count + '/' + target + '</span><span class="step-fx" aria-live="polite"></span></div>';
   }
   function timerBox(it) {
     var tm = DB.timer;
@@ -482,18 +490,18 @@
     return '<button class="btn slim" data-act="start" data-id="' + it.id + '">▶ 开始计时</button>';
   }
   /* 完成态里的只读进度：全亮圆点 + ✓（不可点，点它只会打开详情） */
-  function doneStepHtml(name, count, target) {
-    return '<span class="step done ro"><b>' + name + '</b>' + dotsHtml(count, target) +
-      '<span class="tick">✓</span><span class="cnt">' + count + '/' + target + '</span></span>';
+  function doneStepHtml(name, count, target, round) {
+    var cls = 'step done ro' + (round >= 0 ? roundColorClass(round) : '');
+    return '<span class="' + cls + '"><b>' + name + '</b>' + dotsHtml(count, target) +
+      '<span class="tick">✓</span><span class="cnt">' + count + '/' + target + '</span><span class="step-fx" aria-live="polite"></span></span>';
   }
   /* 今天的熏听轮已经做完（没有待办，且今天点过）→ 仍留在「今日熏听」里，显示完成态 */
   function listenDoneToday(it, t) {
-    if (it.start >= t || it.lastAct !== t || !day0Done(it)) return -1;
-    var p = it.plan, hit = -1;
-    for (var r = 1; r < p.rounds; r++) {
-      if (addDays(it.start, r) <= t && (it.rounds[r] || 0) >= p.perRound && r > hit) hit = r;
-    }
-    return hit;
+    var doneDate = it.lastRoundDate || it.lastAct;
+    if (it.start >= t || doneDate !== t || !day0Done(it)) return -1;
+    var r = num(it.lastRound, -1);
+    if (r < 0) { var fallback = curRound(it); r = fallback >= 0 ? fallback - 1 : it.plan.rounds - 1; }
+    return r >= 0 && (it.rounds[r] || 0) >= it.plan.perRound ? r : -1;
   }
   function cardHtml(it, mode) {
     var t = todayStr(), di = dueInfo(it, t), done = itemDone(it);
@@ -513,10 +521,10 @@
     var steps;
     if (dk === 'new') {
       steps = '<div class="steps">' + understandHtml(it) +
-        doneStepHtml('跟读', it.read, it.plan.read) + doneStepHtml('复述', it.retell, it.plan.retell) +
-        doneStepHtml('熏听 第1轮', it.plan.perRound, it.plan.perRound) + '</div>';
+        doneStepHtml('跟读', it.read, it.plan.read, -1) + doneStepHtml('复述', it.retell, it.plan.retell, -1) +
+        doneStepHtml('熏听 第1轮', it.plan.perRound, it.plan.perRound, 0) + '</div>';
     } else if (dk === 'listen') {
-      steps = '<div class="steps">' + doneStepHtml('熏听 第 ' + (dRound + 1) + ' 轮', it.plan.perRound, it.plan.perRound) + '</div>';
+      steps = '<div class="steps">' + doneStepHtml('熏听 第 ' + (dRound + 1) + ' 轮', it.plan.perRound, it.plan.perRound, dRound) + '</div>';
     } else if (!day0Done(it)) {
       steps = '<div class="steps">' + understandHtml(it) +
         stepHtml(it, 'read', 0, !canEditRead(it)) +
@@ -888,7 +896,7 @@
     for (var r = 0; r < it.plan.rounds; r++) {
       var st = roundState(it, r);
       var n = it.rounds[r] || 0, per = it.plan.perRound, rd = n >= per;
-      var cls = st === 'hist' ? 'hist' : (st === 'cur' ? 'cur' : 'fut');
+      var cls = (st === 'hist' ? 'hist' : (st === 'cur' ? 'cur' : 'fut')) + roundColorClass(r);
       var tag = st === 'hist' ? (done ? '已完成' : '历史 · 只读') : (st === 'cur' ? '今天 · 可点' : '还没到');
       html += '<div class="prow ' + cls + '" data-act="step" data-id="' + it.id + '" data-kind="listen" data-round="' + r + '" data-target="' + per + '">' +
         '<b>熏听</b>' + dotsHtml(n, per) + (rd ? '<span class="tick">✓</span>' : '') +
@@ -912,7 +920,8 @@
     if (recs.length) {
       html += recs.map(function (r) {
         var range = r.startTs && r.endTs ? ' ' + hhmm(r.startTs) + '–' + hhmm(r.endTs) : '';
-        return '<div class="rec"><span>' + mmdd(r.date) + range + '</span><span class="dur">' + fmtDurShort(r.sec) + '</span>' +
+        var rr = r.round >= 0 ? '<span class="tagm round-' + ((r.round % 5) + 1) + '">第 ' + (r.round + 1) + ' 轮</span>' : '';
+        return '<div class="rec"><span>' + mmdd(r.date) + range + '</span><span class="dur">' + fmtDurShort(r.sec) + '</span>' + rr +
           '<span class="tagm">' + (r.manual ? '补记' : '自动') + '</span>' +
           '<span class="ops"><button data-act="recEdit" data-id="' + it.id + '" data-rid="' + r.id + '">编辑</button>' +
           '<button data-act="recDel" data-id="' + it.id + '" data-rid="' + r.id + '">删除</button></span></div>';
@@ -1020,6 +1029,7 @@
     var it = getItem(el.dataset.id); if (!it) return;
     var kind = el.dataset.kind, round = num(el.dataset.round, 0), target = num(el.dataset.target, 0);
     var cur = kind === 'read' ? it.read : (kind === 'retell' ? it.retell : (it.rounds[round] || 0));
+    var oldEl = el;
     /* 权限校验：顺序硬锁 / 只改当前这一轮 */
     if (kind === 'read' && !canEditRead(it)) return;
     if (kind === 'retell' && !canEditRetell(it)) return;
@@ -1039,8 +1049,20 @@
     if (kind === 'read') it.read = nv;
     else if (kind === 'retell') it.retell = nv;
     else it.rounds[round] = nv;
-    it.lastAct = todayStr(); it.u = Date.now(); DB.u = it.u;
+    it.lastAct = todayStr();
+    if (kind === 'listen' && nv >= target) { it.lastRoundDate = todayStr(); it.lastRound = round; }
+    it.u = Date.now(); DB.u = it.u;
     save(); refresh();
+    var fresh = document.querySelector('.step[data-act="step"][data-id="' + it.id + '"][data-kind="' + kind + '"][data-round="' + round + '"]');
+    animateStepChange(fresh, cur, nv);
+  }
+  function animateStepChange(el, from, to) {
+    var fx = el && el.querySelector ? el.querySelector('.step-fx') : null;
+    if (!fx || from === to) return;
+    var delta = to > from ? '+1 遍' : '-1 遍';
+    fx.textContent = delta; fx.classList.remove('play');
+    void fx.offsetWidth; fx.classList.add('play');
+    setTimeout(function () { fx.textContent = ''; fx.classList.remove('play'); }, 800);
   }
   function toggleTheme(id) {
     DB.config.theme = validTheme(id); DB.config.themeU = Date.now(); DB.u = DB.config.themeU;
@@ -1243,7 +1265,7 @@
       var rec = (it.records || []).filter(function (r) { return r.id === M.recId; })[0];
       if (rec) { rec.date = date; rec.sec = sec; rec.startTs = startTs; rec.endTs = endTs; rec.manual = true; }
     } else {
-      it.records.push({ id: uid('r'), date: date, startTs: startTs, endTs: endTs, sec: sec, manual: true });
+      it.records.push({ id: uid('r'), date: date, startTs: startTs, endTs: endTs, sec: sec, manual: true, round: curRound(it) });
     }
     it.u = now; DB.u = now; save(); closeModal(); refresh(); toast('已保存');
   }
