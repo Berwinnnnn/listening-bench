@@ -93,6 +93,15 @@ a{color:var(--acd);}
 .mcard.done-today{background:color-mix(in srgb,#2F7D4A 10%,var(--sur));border-color:color-mix(in srgb,#2F7D4A 55%,var(--line));border-left:5px solid #2F7D4A;}
 .mc-ok{display:inline-flex;width:16px;height:16px;border-radius:50%;background:#2F7D4A;color:#fff;font-size:10px;align-items:center;justify-content:center;flex:0 0 16px;}
 .mc-detail{margin-left:auto;font-size:11.5px;color:var(--acd);white-space:nowrap;padding-left:6px;}
+/* ---- 轮次颜色：第1~5轮固定区分，跟随主题主色调整 ---- */
+.round-1 .dots i.on,.round-1 .tick{background:var(--round-1,#C25757);border-color:var(--round-1,#C25757)}
+.round-2 .dots i.on,.round-2 .tick{background:var(--round-2,#CF7D2A);border-color:var(--round-2,#CF7D2A)}
+.round-3 .dots i.on,.round-3 .tick{background:var(--round-3,#3B78B5);border-color:var(--round-3,#3B78B5)}
+.round-4 .dots i.on,.round-4 .tick{background:var(--round-4,#6B46C1);border-color:var(--round-4,#6B46C1)}
+.round-5 .dots i.on,.round-5 .tick{background:var(--round-5,#2F8A72);border-color:var(--round-5,#2F8A72)}
+.step-fx{display:inline-block;min-width:0;font-size:10.5px;font-weight:700;color:var(--acd);opacity:0;transform:translateY(4px) scale(.85);}
+.step-fx.play{animation:stepFx .75s cubic-bezier(.2,.8,.2,1) both;}
+@keyframes stepFx{0%{opacity:0;transform:translateY(5px) scale(.75)}25%{opacity:1;transform:translateY(-2px) scale(1.1)}70%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-5px) scale(.95)}}
 .mc-url,.mc-note{font-size:11.5px;color:var(--mut);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .mc-note b{font-weight:500;opacity:.72;margin-right:4px;}
 .steps{display:flex;gap:8px 16px;flex-wrap:wrap;margin-top:10px;}
@@ -105,6 +114,11 @@ a{color:var(--acd);}
 .dots{display:inline-flex;gap:4px;cursor:pointer;padding:4px 1px;}
 .dots i{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--line);background:var(--bg);display:block;}
 .dots i.on{background:var(--ac);border-color:var(--ac);}
+.step.round-1 .dots i.on,.step.round-1 .tick{background:var(--round-1,#C25757);border-color:var(--round-1,#C25757)}
+.step.round-2 .dots i.on,.step.round-2 .tick{background:var(--round-2,#CF7D2A);border-color:var(--round-2,#CF7D2A)}
+.step.round-3 .dots i.on,.step.round-3 .tick{background:var(--round-3,#3B78B5);border-color:var(--round-3,#3B78B5)}
+.step.round-4 .dots i.on,.step.round-4 .tick{background:var(--round-4,#6B46C1);border-color:var(--round-4,#6B46C1)}
+.step.round-5 .dots i.on,.step.round-5 .tick{background:var(--round-5,#2F8A72);border-color:var(--round-5,#2F8A72)}
 .tick{display:inline-flex;width:16px;height:16px;border-radius:50%;background:var(--ac);color:var(--onac);
   font-size:10px;align-items:center;justify-content:center;cursor:pointer;flex:0 0 16px;}
 .cnt{font-size:11.5px;color:var(--mut);}
@@ -229,11 +243,18 @@ textarea.tta{min-height:62px;resize:vertical;}
 .prow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;margin-bottom:6px;}
 .prow.hist{opacity:.58;}
 .prow.fut{opacity:.35;}
-.prow .tagline{font-size:11px;color:var(--mut);}
+.prow .tagline{font-size:11px;color:var(--mut);}.prow.cur .tagline{color:var(--acd);}
+.prow.round-1 b{color:var(--round-1,#C25757)}.prow.round-2 b{color:var(--round-2,#CF7D2A)}.prow.round-3 b{color:var(--round-3,#3B78B5)}.prow.round-4 b{color:var(--round-4,#6B46C1)}.prow.round-5 b{color:var(--round-5,#2F8A72)}
+.prow.round-1 .dots i.on,.prow.round-1 .tick{background:var(--round-1,#C25757);border-color:var(--round-1,#C25757)}
+.prow.round-2 .dots i.on,.prow.round-2 .tick{background:var(--round-2,#CF7D2A);border-color:var(--round-2,#CF7D2A)}
+.prow.round-3 .dots i.on,.prow.round-3 .tick{background:var(--round-3,#3B78B5);border-color:var(--round-3,#3B78B5)}
+.prow.round-4 .dots i.on,.prow.round-4 .tick{background:var(--round-4,#6B46C1);border-color:var(--round-4,#6B46C1)}
+.prow.round-5 .dots i.on,.prow.round-5 .tick{background:var(--round-5,#2F8A72);border-color:var(--round-5,#2F8A72)}
 .prow.cur .tagline{color:var(--acd);}
 .rec{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;padding:6px 0;border-bottom:1px dashed var(--line);}
 .rec:last-child{border-bottom:0;}
-.rec .tagm{font-size:10.5px;padding:1px 6px;border-radius:6px;background:var(--bg);color:var(--mut);}
+.rec .tagm{font-size:10.5px;padding:1px 6px;border-radius:6px;background:var(--bg);color:var(--mut);white-space:nowrap;}
+.rec .tagm.round-1{color:#C25757;background:#F8E5E5}.rec .tagm.round-2{color:#B2611D;background:#FFF0DE}.rec .tagm.round-3{color:#326A9E;background:#E5F0FA}.rec .tagm.round-4{color:#6B46C1;background:#F1EBFC}.rec .tagm.round-5{color:#28755F;background:#E5F4F0}
 .rec .dur{font-weight:600;}
 .rec .ops{margin-left:auto;display:flex;gap:8px;color:var(--acd);font-size:11.5px;}
 .rec .ops button{border:0;background:none;color:inherit;font-size:11.5px;padding:0;}
@@ -327,10 +348,10 @@ textarea.tta{min-height:62px;resize:vertical;}
 
 <div class="fxLayer" id="fxLayer"><div class="fxStage" id="fxStage"></div></div>
 <div class="toast" id="toast"></div>
-<div class="ver" id="appVer">v1.3.0 · build 1227-2357</div>
+<div class="ver" id="appVer">v1.4.0 · build 1230-0027</div>
 
 <script src="themes.js"></script>
 <script src="fx.js"></script>
-<script src="app.js?v=2357"></script>
+<script src="app.js?v=0027"></script>
 </body>
 </html>
