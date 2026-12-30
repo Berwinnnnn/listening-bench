@@ -11,7 +11,7 @@
   var GIST_FILE = 'listening.json';
   var API = 'https://api.github.com';
   var WD_S = ['日', '一', '二', '三', '四', '五', '六'];
-  var APP_VERSION = 'v1.4.0 · 2026-12-30 00:27:40';
+  var APP_VERSION = 'v1.5.0 · 2026-12-30 22:56:40';
   var DB = null;
 
   /* ---------------- 工具 ---------------- */
@@ -260,6 +260,60 @@
   }
 
   /* ---------------- 主题 ---------------- */
+  /* 颜色工具：把 #RRGGBB 转 rgb / 取色相 / 两色混合 / 提亮压深，用来从主题色派生出“加分色 / 减分色” */
+  function hex2rgb(h) {
+    h = String(h || '').replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    var n = parseInt(h, 16);
+    if (isNaN(n)) return [0, 0, 0];
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function rgb2hex(r, g, b) {
+    var f = function (v) { v = clamp(Math.round(v), 0, 255); return (v < 16 ? '0' : '') + v.toString(16); };
+    return '#' + f(r) + f(g) + f(b);
+  }
+  function hueOf(hex) {
+    var p = hex2rgb(hex), r = p[0] / 255, g = p[1] / 255, b = p[2] / 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (d < 0.01) return -1;
+    var h;
+    if (mx === r) h = ((g - b) / d) % 6;
+    else if (mx === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+    return h;
+  }
+  function lumOf(hex) { var p = hex2rgb(hex); return (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255; }
+  function mixHex(a, b, t) {
+    var x = hex2rgb(a), y = hex2rgb(b);
+    return rgb2hex(x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t);
+  }
+  /* 轮次 = 亮色；状态 = 深色实心。两层配色互不撞色 */
+  var ROUND_LIGHT = ['#C62828', '#FB8C00', '#1E88E5', '#8E24AA', '#F2B807'];
+  var ROUND_TX_LIGHT = ['#C62828', '#D06A00', '#1565C0', '#7B1FA2', '#8D6E00'];
+  var ROUND_DARK = ['#F26D6D', '#FFA733', '#5AA9F0', '#B77BE0', '#FFD24D'];
+  /* 皮肤动效语言 → 四种进度反馈节奏 */
+  var MV_FAMILY = {
+    stamp: 'stamp', slice: 'stamp', sticker: 'stamp',
+    dream: 'float', ribbon: 'float', watercolor: 'float', petal: 'float', wind: 'float', cloud: 'float', vine: 'float', zodiac: 'float',
+    doodle: 'bounce', marker: 'bounce', icons: 'bounce', chibi: 'bounce', cat: 'bounce',
+    sweep: 'slide', skyline: 'slide', page: 'slide', ink: 'slide', diary: 'slide'
+  };
+  /* 加分色：主题里的绿/青系正向色；没有就取绿锚色并掺 15% 主题色。减分色：主题里的暖红/警示色；没有就取暖红锚色掺主题色 */
+  function posNegOf(c, dark) {
+    var plus = '', minus = '';
+    [c.ac, c.alt, c.acd].forEach(function (h) {
+      if (!h) return;
+      var hu = hueOf(h);
+      if (hu < 0) return;
+      if (!plus && hu >= 65 && hu <= 205) plus = h;
+      if (!minus && (hu >= 320 || hu <= 25)) minus = h;
+    });
+    if (!plus) plus = mixHex('#21A366', c.ac || '#21A366', 0.15);
+    if (!minus) minus = mixHex('#D93025', c.ac || '#D93025', 0.15);
+    if (dark) { plus = mixHex(plus, '#FFFFFF', 0.26); minus = mixHex(minus, '#FFFFFF', 0.24); }
+    return { plus: plus, minus: minus };
+  }
   function applyTheme(id) {
     id = validTheme(id);
     var t = window.SB_THEME_BY_ID ? window.SB_THEME_BY_ID(id) : null;
@@ -269,9 +323,19 @@
     el.dataset.s = id;
     var map = { bg: c.bg, sur: c.sur, ink: c.ink, ink2: c.ink2, mut: c.mut, line: c.line, ac: c.ac, acd: c.acd, acl: c.acl, alt: c.alt, onac: c.onac };
     Object.keys(map).forEach(function (k) { if (map[k]) el.style.setProperty('--' + k, map[k]); });
-    /* 轮次颜色从主题主色派生：保持 5 色可区分，深浅主题都能读 */
-    var rounds = id === 's08' || id === 's16' || id === 's19' ? ['#E07A74','#D89A4A','#6FA8D8','#A58BD6','#60B39A'] : ['#C25757','#CF7D2A','#3B78B5','#6B46C1','#2F8A72'];
-    rounds.forEach(function (v, i) { el.style.setProperty('--round-' + (i + 1), v); });
+    /* 轮次颜色：亮色层；深底皮肤用提亮的同色系，保证可读 */
+    var dark = lumOf(c.bg || '#ffffff') < 0.45;
+    var fills = dark ? ROUND_DARK : ROUND_LIGHT;
+    var txs = dark ? ROUND_DARK : ROUND_TX_LIGHT;
+    fills.forEach(function (v, i) {
+      el.style.setProperty('--round-' + (i + 1), v);
+      el.style.setProperty('--round-' + (i + 1) + '-tx', txs[i]);
+    });
+    /* 加分 / 减分两支颜色，从皮肤取色派生 */
+    var pn = posNegOf(c, dark);
+    el.style.setProperty('--plus', pn.plus);
+    el.style.setProperty('--minus', pn.minus);
+    el.dataset.mv = MV_FAMILY[(t.mv && t.mv.k) || ''] || 'slide';
     el.style.setProperty('--fam', f.fam || '-apple-system,"PingFang SC","Microsoft YaHei",Helvetica,Arial,sans-serif');
     el.style.setProperty('--num', f.num || 'inherit');
   }
@@ -472,7 +536,7 @@
     return '<div class="' + cls + '" data-act="step" data-id="' + it.id + '" data-kind="' + kind + '" data-round="' + round + '" data-target="' + target + '" data-count="' + count + '">' +
       '<b>' + name + '</b>' + dotsHtml(count, target) +
       (done ? '<span class="tick">✓</span>' : '') +
-      '<span class="cnt">' + count + '/' + target + '</span><span class="step-fx" aria-live="polite"></span></div>';
+      '<span class="cnt"><b class="num">' + count + '</b>/' + target + '</span><span class="step-fx" aria-live="polite"></span></div>';
   }
   function timerBox(it) {
     var tm = DB.timer;
@@ -493,7 +557,7 @@
   function doneStepHtml(name, count, target, round) {
     var cls = 'step done ro' + (round >= 0 ? roundColorClass(round) : '');
     return '<span class="' + cls + '"><b>' + name + '</b>' + dotsHtml(count, target) +
-      '<span class="tick">✓</span><span class="cnt">' + count + '/' + target + '</span><span class="step-fx" aria-live="polite"></span></span>';
+      '<span class="tick">✓</span><span class="cnt"><b class="num">' + count + '</b>/' + target + '</span><span class="step-fx" aria-live="polite"></span></span>';
   }
   /* 今天的熏听轮已经做完（没有待办，且今天点过）→ 仍留在「今日熏听」里，显示完成态 */
   function listenDoneToday(it, t) {
@@ -509,13 +573,18 @@
     if (mode === 'new') { if (day0Done(it)) dk = 'new'; }
     else if (!di) { dRound = listenDoneToday(it, t); if (dRound >= 0) dk = 'listen'; }
     var okTag = '<span class="mc-tag ok">今日已完成</span>';
+    var roundTag = function (r) { return '<span class="mc-tag round-' + ((r % 5) + 1) + '">第 ' + (r + 1) + ' 轮</span>'; };
     var tag = '', warn = '';
-    if (dk === 'listen') tag = okTag;
+    if (dk === 'listen') tag = roundTag(dRound >= 0 ? dRound : 0) + okTag;
     else if (dk === 'new') tag = '<span class="mc-tag">第 1 天</span>' + okTag;
     else if (mode === 'new') tag = '<span class="mc-tag">第 1 天</span>';
     else {
       if (!day0Done(it)) tag = '<span class="mc-tag">第 1 天</span>';
-      else tag = '<span class="mc-tag">第 ' + ((di ? di.round : curRound(it)) + 1) + ' 轮</span>';
+      else {
+        var rNow = (di ? di.round : curRound(it));
+        if (rNow < 0) rNow = 0;
+        tag = roundTag(rNow);
+      }
       if (di && di.overdue > 0) warn = '<span class="mc-tag warn">逾期 ' + di.overdue + ' 天</span>';
     }
     var steps;
@@ -898,9 +967,10 @@
       var n = it.rounds[r] || 0, per = it.plan.perRound, rd = n >= per;
       var cls = (st === 'hist' ? 'hist' : (st === 'cur' ? 'cur' : 'fut')) + roundColorClass(r);
       var tag = st === 'hist' ? (done ? '已完成' : '历史 · 只读') : (st === 'cur' ? '今天 · 可点' : '还没到');
-      html += '<div class="prow ' + cls + '" data-act="step" data-id="' + it.id + '" data-kind="listen" data-round="' + r + '" data-target="' + per + '">' +
+      html += '<div class="prow ' + cls + '" data-act="step" data-id="' + it.id + '" data-kind="listen" data-round="' + r + '" data-target="' + per + '" data-count="' + n + '">' +
         '<b>熏听</b>' + dotsHtml(n, per) + (rd ? '<span class="tick">✓</span>' : '') +
-        '<span class="cnt">第 ' + (r + 1) + ' 轮 ' + n + '/' + per + '</span><span class="tagline">' + tag + '</span></div>';
+        '<span class="cnt">第 ' + (r + 1) + ' 轮 <b class="num">' + n + '</b>/' + per + '</span><span class="tagline">' + tag + '</span>' +
+        '<span class="step-fx" aria-live="polite"></span></div>';
     }
     var last = it.plan.rounds - 1;
     var minusDis = (it.plan.rounds <= 1) || ((it.rounds[last] || 0) > 0);
@@ -1053,16 +1123,30 @@
     if (kind === 'listen' && nv >= target) { it.lastRoundDate = todayStr(); it.lastRound = round; }
     it.u = Date.now(); DB.u = it.u;
     save(); refresh();
-    var fresh = document.querySelector('.step[data-act="step"][data-id="' + it.id + '"][data-kind="' + kind + '"][data-round="' + round + '"]');
+    var sel = '[data-act="step"][data-id="' + it.id + '"][data-kind="' + kind + '"][data-round="' + round + '"]';
+    var fresh = document.querySelector('.step' + sel) || document.querySelector('.prow' + sel);
     animateStepChange(fresh, cur, nv);
   }
   function animateStepChange(el, from, to) {
-    var fx = el && el.querySelector ? el.querySelector('.step-fx') : null;
-    if (!fx || from === to) return;
-    var delta = to > from ? '+1 遍' : '-1 遍';
-    fx.textContent = delta; fx.classList.remove('play');
-    void fx.offsetWidth; fx.classList.add('play');
-    setTimeout(function () { fx.textContent = ''; fx.classList.remove('play'); }, 800);
+    if (!el || from === to) return;
+    var up = to > from;
+    /* 1) 加减胶囊：放大、分色，浮在数字右边 */
+    var fx = el.querySelector('.step-fx');
+    if (fx) {
+      fx.textContent = up ? '+1 遍' : '−1 遍';
+      fx.classList.remove('play', 'plus', 'minus');
+      fx.classList.add(up ? 'plus' : 'minus');
+      void fx.offsetWidth; fx.classList.add('play');
+      setTimeout(function () { fx.textContent = ''; fx.classList.remove('play', 'plus', 'minus'); }, 900);
+    }
+    /* 2) 分子（斜线前的数字）滚动 + 回弹，分母不动 */
+    var numEl = el.querySelector('.cnt .num');
+    if (numEl) {
+      numEl.classList.remove('up', 'down');
+      void numEl.offsetWidth;
+      numEl.classList.add(up ? 'up' : 'down');
+      setTimeout(function () { numEl.classList.remove('up', 'down'); }, 900);
+    }
   }
   function toggleTheme(id) {
     DB.config.theme = validTheme(id); DB.config.themeU = Date.now(); DB.u = DB.config.themeU;
