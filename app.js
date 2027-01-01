@@ -11,7 +11,7 @@
   var GIST_FILE = 'listening.json';
   var API = 'https://api.github.com';
   var WD_S = ['日', '一', '二', '三', '四', '五', '六'];
-  var APP_VERSION = 'v1.5.0 · 2026-12-30 22:56:40';
+  var APP_VERSION = 'v1.6.0 · 2027-01-01 16:44:14';
   var DB = null;
 
   /* ---------------- 工具 ---------------- */
@@ -98,6 +98,11 @@
         sec: Math.max(0, Math.round(num(r.sec, 0))), manual: !!r.manual, round: num(r.round, -1)
       };
     });
+    /* 数据修正：v1.5.0 及之前「当天完成某轮后，计时/补记被记成下一轮」的记录，改回当天那一轮（只改这一种） */
+    var _lrd = String(it.lastRoundDate || ''), _lr = num(it.lastRound, -1);
+    if (_lrd && _lr >= 0) {
+      recs.forEach(function (r) { if (r.date === _lrd && r.round > _lr) r.round = _lr; });
+    }
     return {
       id: it.id || uid('i'),
       title: String(it.title || ''),
@@ -121,7 +126,8 @@
     if (!t || !t.itemId) return null;
     return {
       itemId: String(t.itemId), firstStart: num(t.firstStart, Date.now()),
-      startTs: num(t.startTs, 0), accum: Math.max(0, num(t.accum, 0)), paused: !!t.paused
+      startTs: num(t.startTs, 0), accum: Math.max(0, num(t.accum, 0)), paused: !!t.paused,
+      round: (typeof t.round === 'number') ? t.round : null
     };
   }
   function norm(o) {
@@ -173,6 +179,18 @@
     if (!day0Done(it)) return -1;
     for (var r = 1; r < it.plan.rounds; r++) if ((it.rounds[r] || 0) < it.plan.perRound) return r;
     return -1;
+  }
+  /* 今天实际在做 / 刚做完的那一轮：今天已推进过一轮 → 就是那一轮（下一轮明天才轮到）；否则是第一个没做满的轮 */
+  function todayRound(it) {
+    if (!it || !day0Done(it)) return -1;
+    if (it.lastRoundDate === todayStr() && it.lastRound >= 0) return it.lastRound;
+    return curRound(it);
+  }
+  /* 补记/编辑时默认的轮次：选今天 → 今天的轮次；选别的日期 → 按原规则（第一个没做满的轮） */
+  function roundForDate(it, date) {
+    if (!it) return -1;
+    if (date === todayStr()) return todayRound(it);
+    return day0Done(it) ? curRound(it) : -1;
   }
   /* 今天该做：未完成的当前任务；落后则顺延（overdue 天数） */
   function dueInfo(it, t) {
@@ -247,6 +265,8 @@
       return 'fut';
     }
     if (!day0Done(it)) return 'fut';
+    /* 今天已推进过一轮：今天不再推进，后面的轮次明天才轮到 */
+    if (it.lastRoundDate === t && it.lastRound >= 0) return r <= it.lastRound ? 'hist' : 'fut';
     var cr = curRound(it);
     if (cr < 0) return 'hist';
     if (r < cr) return 'hist';
@@ -474,7 +494,8 @@
       if (DB.timer.itemId === id) { if (DB.timer.paused) resumeTimer(); return; }
       settleTimer();
     }
-    DB.timer = { itemId: id, firstStart: Date.now(), startTs: Date.now(), accum: 0, paused: false };
+    /* 开始计时这一刻就把「这一趟记第几轮」定下来，结束时直接抄，不再现算 */
+    DB.timer = { itemId: id, firstStart: Date.now(), startTs: Date.now(), accum: 0, paused: false, round: todayRound(getItem(id)) };
     save(); refresh();
   }
   function pauseTimer() {
@@ -491,7 +512,8 @@
     var tm = DB.timer; if (!tm) return 0;
     var el = timerElapsed(tm, Date.now());
     var itemId = tm.itemId, first = tm.firstStart, now = Date.now();
-    var timedItem = getItem(itemId), timedRound = timedItem ? curRound(timedItem) : -1;
+    var timedItem = getItem(itemId);
+    var timedRound = (tm.round === null || tm.round === undefined) ? todayRound(timedItem) : tm.round;
     DB.timer = null;
     var it = getItem(itemId);
     if (it && el >= 1000) {
@@ -646,17 +668,39 @@
   }
 
   /* ---------------- 渲染：在听 ---------------- */
-  function itemMeta(it) {
-    var t = todayStr();
-    if (itemDone(it)) return '已完成';
-    if (it.start > t) return '未开始 · ' + it.start;
-    var di = dueInfo(it, t);
-    if (!day0Done(it)) return '第 1 天 · 新学' + (di && di.overdue > 0 ? ' · 逾期 ' + di.overdue + ' 天' : '');
-    var r = curRound(it);
-    if (r < 0) return '已完成';
-    var day = diffDays(it.start, t) + 1;
-    var od = diffDays(addDays(it.start, r), t);
-    return '第 ' + day + ' 天 · 熏听第 ' + (r + 1) + ' 轮 ' + (it.rounds[r] || 0) + '/' + it.plan.perRound + (od > 0 ? ' · 逾期 ' + od + ' 天' : '');
+  /* 在听一行：状态 / 第 x 天 / 第 x 轮 / 已完成 各自一个独立胶囊（颜色同今日卡片） */
+  function arowHtml(it) {
+    var t = todayStr(), p = it.plan, done = itemDone(it);
+    var tags = '', line2 = '';
+    if (done) {
+      tags = '<span class="mc-tag ok">已完成</span>';
+    } else if (it.start > t) {
+      tags = '<span class="mc-tag">未开始</span>';
+      line2 = '<span>开始日期 ' + esc(it.start) + '</span>';
+    } else if (!day0Done(it)) {
+      var dn0 = diffDays(it.start, t) + 1;
+      var od0 = Math.max(0, diffDays(it.start, t));
+      tags = '<span class="rtag-new">新学</span><span class="mc-tag">第 ' + dn0 + ' 天</span>';
+      line2 = '<span>新学四项：理解 / 跟读 / 复述 / 熏听第 1 轮</span>' +
+        (od0 > 0 ? '<span class="mc-tag warn">逾期 ' + od0 + ' 天</span>' : '');
+    } else {
+      var r = todayRound(it);
+      if (r < 0) {
+        tags = '<span class="mc-tag ok">已完成</span>';
+      } else {
+        var day = diffDays(it.start, t) + 1, n = it.rounds[r] || 0;
+        var od = Math.max(0, diffDays(addDays(it.start, r), t));
+        tags = '<span class="rtag-listen">熏听</span>' +
+          '<span class="mc-tag">第 ' + day + ' 天</span>' +
+          '<span class="mc-tag round-' + ((r % 5) + 1) + '">第 ' + (r + 1) + ' 轮</span>';
+        line2 = '<span>已做 ' + n + '/' + p.perRound + '</span>' +
+          (od > 0 ? '<span class="mc-tag warn">逾期 ' + od + ' 天</span>' : '');
+      }
+    }
+    return '<div class="arow' + (done ? ' done' : '') + '" data-act="openDetail" data-id="' + it.id + '">' +
+      '<div class="arow-l1">' + tags + '<span class="atitle">' + esc(it.title) + '</span>' +
+      '<span class="ameta">' + fmtDurShort(sumSec(it)) + '</span><span class="adetail">详情 ›</span></div>' +
+      (line2 ? '<div class="arow-l2">' + line2 + '</div>' : '') + '</div>';
   }
   function renderListening() {
     var items = liveItems().slice().sort(function (a, b) {
@@ -671,14 +715,7 @@
     if (!items.length) {
       html += '<div class="empty">还没有内容。去今日看板点「＋ 新增内容」。</div>';
     } else {
-      html += '<div style="margin-top:12px">' + items.map(function (it) {
-        return '<div class="arow' + (itemDone(it) ? ' done' : '') + '" data-act="openDetail" data-id="' + it.id + '">' +
-          (!day0Done(it) ? '<span class="rtag-new">新学</span>' : '<span class="rtag-listen">熏听</span>') +
-          '<span class="atitle">' + esc(it.title) + '</span>' +
-          '<span class="ameta">' + itemMeta(it) + '</span>' +
-          '<span class="ameta">' + fmtDurShort(sumSec(it)) + '</span>' +
-          '<span class="adetail">详情 ›</span></div>';
-      }).join('') + '</div>';
+      html += '<div style="margin-top:12px">' + items.map(arowHtml).join('') + '</div>';
     }
     $('view-listening').innerHTML = html;
   }
@@ -708,10 +745,18 @@
     return n;
   }
   /* 练习记录按内容名称汇总：一行一篇，时长 = 所选范围（当天 / 本月）内这一篇的合计 */
+  /* 轮次标签（规则 B）：范围里有记录的轮次取最大那轮；是最后一轮且做满 → 已完成，否则 第 x 轮 */
+  function aggRoundTag(a) {
+    if (a.maxR < 0) return '';                          /* 无轮次旧记录 / 只有新学记录 → 不标 */
+    var p = a.it.plan;
+    var full = (a.it.rounds[a.maxR] || 0) >= p.perRound;
+    if (a.maxR === p.rounds - 1 && full) return '<span class="mc-tag ok">已完成</span>';
+    return '<span class="mc-tag round-' + ((a.maxR % 5) + 1) + '">第 ' + (a.maxR + 1) + ' 轮</span>';
+  }
   function aggRowHtml(a) {
     var tags = (a['new'] ? '<span class="rtag-new">新学</span>' : '') + (a.listen ? '<span class="rtag-listen">熏听</span>' : '');
     return '<div class="rrow" data-act="openDetail" data-id="' + a.it.id + '">' +
-      '<span class="rtitle">' + esc(a.it.title) + '</span>' + tags +
+      '<span class="rtitle">' + esc(a.it.title) + '</span>' + tags + aggRoundTag(a) +
       '<span class="rdur">' + fmtDurShort(a.sec) + '</span><span class="rgo">详情 ›</span></div>';
   }
   /* 本周：周一 00:00 到今天；标签随当前日期变化（同月 12.21–12.27，跨月 12.28–1.3） */
@@ -782,9 +827,11 @@
     var scope = st.mode === 'month' ? recs : recs.filter(function (x) { return x.r.date === st.sel; });
     var agg = {}, rows = [];
     scope.forEach(function (x) {
-      var a = agg[x.it.id] = agg[x.it.id] || { it: x.it, sec: 0, 'new': false, listen: false };
+      var a = agg[x.it.id] = agg[x.it.id] || { it: x.it, sec: 0, 'new': false, listen: false, maxR: -1 };
       a.sec += x.r.sec || 0;
       a[recStage(x.it, x.r)] = true;
+      var rr = num(x.r.round, -1);
+      if (rr > a.maxR) a.maxR = rr;
     });
     Object.keys(agg).forEach(function (k) { rows.push(agg[k]); });
     rows.sort(function (a, b) { return b.sec - a.sec; });
@@ -966,7 +1013,7 @@
       var st = roundState(it, r);
       var n = it.rounds[r] || 0, per = it.plan.perRound, rd = n >= per;
       var cls = (st === 'hist' ? 'hist' : (st === 'cur' ? 'cur' : 'fut')) + roundColorClass(r);
-      var tag = st === 'hist' ? (done ? '已完成' : '历史 · 只读') : (st === 'cur' ? '今天 · 可点' : '还没到');
+      var tag = st === 'hist' ? (done ? '已完成' : (it.lastRoundDate === t && r === it.lastRound ? '今天已完成' : '历史 · 只读')) : (st === 'cur' ? '今天 · 可点' : '还没到');
       html += '<div class="prow ' + cls + '" data-act="step" data-id="' + it.id + '" data-kind="listen" data-round="' + r + '" data-target="' + per + '" data-count="' + n + '">' +
         '<b>熏听</b>' + dotsHtml(n, per) + (rd ? '<span class="tick">✓</span>' : '') +
         '<span class="cnt">第 ' + (r + 1) + ' 轮 <b class="num">' + n + '</b>/' + per + '</span><span class="tagline">' + tag + '</span>' +
@@ -1024,8 +1071,17 @@
     var minVal = rec ? Math.max(1, Math.round(rec.sec / 60)) : (M.prefillMin || '');
     var sVal = rec && rec.startTs ? hhmm(rec.startTs) : '';
     var eVal = rec && rec.endTs ? hhmm(rec.endTs) : '';
+    /* 轮次下拉：只列这篇自己的轮数（设 4 轮 4 个、设 8 轮 8 个）；默认这条记录原本的轮次 */
+    var curR = rec ? num(rec.round, -1) : (M.round !== undefined && M.round !== null ? M.round : roundForDate(it, dv));
+    var rOpts = '<option value="-1"' + (curR < 0 ? ' selected' : '') + '>不标轮次</option>';
+    for (var ri = 0; ri < it.plan.rounds; ri++) {
+      rOpts += '<option value="' + ri + '"' + (curR === ri ? ' selected' : '') + '>第 ' + (ri + 1) + ' 轮</option>';
+    }
     var body = '<div class="hint" style="margin-bottom:8px">' + esc(it.title) + '</div>' +
       '<div class="form-item"><label class="lb">日期</label><input class="tin" type="date" id="bDate" value="' + esc(dv) + '" style="max-width:200px"></div>' +
+      '<div class="form-item"><label class="lb">轮次 <span style="color:var(--mut);font-weight:400">（这篇共 ' + it.plan.rounds + ' 轮）</span></label>' +
+      '<select class="tin" id="bRound" style="max-width:180px">' + rOpts + '</select>' +
+      '<div class="hint">默认是这条记录原本的轮次；记错了或对不上时，在这里选正确的那一轮。</div></div>' +
       '<div class="seg"><button data-act="bfMode" data-m="min" class="' + (mode === 'min' ? 'on' : '') + '">填分钟数</button>' +
       '<button data-act="bfMode" data-m="range" class="' + (mode === 'range' ? 'on' : '') + '">填起止时间</button></div>';
     if (mode === 'min') {
@@ -1218,10 +1274,13 @@
         var dateV = ($('bDate') || {}).value || todayStr();
         var minV = ($('bMin') || {}).value || '';
         var sV = ($('bS') || {}).value || '', eV = ($('bE') || {}).value || '';
+        var rV = ($('bRound') || {}).value;
         M.mode = el.dataset.m;
         M.keepDate = dateV; M.keepMin = minV; M.keepS = sV; M.keepE = eV;
+        if (rV !== undefined && rV !== '') M.round = num(rV, -1);
         paintModal();
         if ($('bDate') && M.keepDate) $('bDate').value = M.keepDate;
+        if ($('bRound') && M.round !== undefined) $('bRound').value = String(M.round);
         if (M.mode === 'min' && $('bMin')) $('bMin').value = M.keepMin || M.prefillMin || '';
         if (M.mode === 'range') { if ($('bS')) $('bS').value = M.keepS || ''; if ($('bE')) $('bE').value = M.keepE || ''; }
       } return;
@@ -1345,11 +1404,16 @@
       sec = Math.round((edt - sdt) / 1000); startTs = sdt.getTime(); endTs = edt.getTime();
     }
     var now = Date.now();
+    var selR = ($('bRound') || {}).value;
     if (M.recId) {
       var rec = (it.records || []).filter(function (r) { return r.id === M.recId; })[0];
-      if (rec) { rec.date = date; rec.sec = sec; rec.startTs = startTs; rec.endTs = endTs; rec.manual = true; }
+      if (rec) {
+        rec.date = date; rec.sec = sec; rec.startTs = startTs; rec.endTs = endTs; rec.manual = true;
+        if (selR !== undefined && selR !== '') rec.round = num(selR, -1);
+      }
     } else {
-      it.records.push({ id: uid('r'), date: date, startTs: startTs, endTs: endTs, sec: sec, manual: true, round: curRound(it) });
+      var newRound = (selR !== undefined && selR !== '') ? num(selR, -1) : roundForDate(it, date);
+      it.records.push({ id: uid('r'), date: date, startTs: startTs, endTs: endTs, sec: sec, manual: true, round: newRound });
     }
     it.u = now; DB.u = now; save(); closeModal(); refresh(); toast('已保存');
   }
