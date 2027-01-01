@@ -147,11 +147,13 @@ body[data-mv="slide"]{--mv-d:.28s;--mv-e:cubic-bezier(.22,.61,.36,1);}
 .empty{font-size:12.5px;color:var(--mut);padding:8px 2px;}
 
 /* ---- 在听 ---- */
-.arow{display:flex;align-items:center;gap:10px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;
+.arow{display:flex;flex-direction:column;align-items:stretch;gap:6px;padding:11px 14px;border:1px solid var(--line);border-radius:12px;
   background:var(--sur);cursor:pointer;}
 .arow + .arow{margin-top:7px;}
 .arow:hover{border-color:var(--ac);}
 .arow.done{opacity:.62;border-style:dashed;}
+.arow-l1{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;}
+.arow-l2{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--mut);}
 .atitle{font-weight:600;font-size:13.5px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .ameta{font-size:11.5px;color:var(--mut);white-space:nowrap;}
 .adetail{font-size:11.5px;color:var(--acd);white-space:nowrap;}
@@ -366,10 +368,10 @@ textarea.tta{min-height:62px;resize:vertical;}
 
 <div class="fxLayer" id="fxLayer"><div class="fxStage" id="fxStage"></div></div>
 <div class="toast" id="toast"></div>
-<div class="ver" id="appVer">v1.5.0 · build 1230-2256</div>
+<div class="ver" id="appVer">v1.6.0 · build 0101-1644</div>
 
 <script src="themes.js"></script>
 <script src="fx.js"></script>
-<script src="app.js?v=2256"></script>
+<script src="app.js?v=1644"></script>
 </body>
 </html>
