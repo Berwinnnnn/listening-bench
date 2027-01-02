@@ -11,7 +11,7 @@
   var GIST_FILE = 'listening.json';
   var API = 'https://api.github.com';
   var WD_S = ['日', '一', '二', '三', '四', '五', '六'];
-  var APP_VERSION = 'v1.6.0 · 2027-01-01 16:44:14';
+  var APP_VERSION = 'v1.6.1 · 2027-01-02 21:03:47';
   var DB = null;
 
   /* ---------------- 工具 ---------------- */
@@ -192,17 +192,29 @@
     if (date === todayStr()) return todayRound(it);
     return day0Done(it) ? curRound(it) : -1;
   }
-  /* 今天该做：未完成的当前任务；落后则顺延（overdue 天数） */
+  /* 已完成单位数：新学（第 1 轮）算 1 轮；新学没做完算 0 */
+  function doneUnits(it) {
+    if (!day0Done(it)) return 0;
+    var p = it.plan, n = 1;
+    for (var r = 1; r < p.rounds; r++) if ((it.rounds[r] || 0) >= p.perRound) n++;
+    return n;
+  }
+  /* 逾期 = 还欠几轮：计划内截至今天该完成的轮数（封顶总轮数）− 已完成轮数 */
+  function overdueDays(it, t) {
+    var due = Math.min(it.plan.rounds, Math.max(0, diffDays(it.start, t)));
+    return Math.max(0, due - doneUnits(it));
+  }
+  /* 今天该做：未完成的当前任务；应做日 = 开始日 + 已完成轮数（滚动） */
   function dueInfo(it, t) {
     if (it.deleted || itemDone(it)) return null;
     if (it.lastRoundDate === t) return null;
     if (it.start > t) return null;
-    if (!day0Done(it)) return { stage: 'new', round: 0, overdue: Math.max(0, diffDays(it.start, t)) };
+    if (!day0Done(it)) return { stage: 'new', round: 0, overdue: overdueDays(it, t) };
     var r = curRound(it);
     if (r < 0) return null;
     var sd = addDays(it.start, r);
     if (sd > t) return null;
-    return { stage: 'round', round: r, overdue: Math.max(0, diffDays(sd, t)) };
+    return { stage: 'round', round: r, overdue: overdueDays(it, t) };
   }
   function pendingItems(t) {
     return liveItems().filter(function (it) { return !!dueInfo(it, t); });
@@ -679,7 +691,7 @@
       line2 = '<span>开始日期 ' + esc(it.start) + '</span>';
     } else if (!day0Done(it)) {
       var dn0 = diffDays(it.start, t) + 1;
-      var od0 = Math.max(0, diffDays(it.start, t));
+      var od0 = overdueDays(it, t);
       tags = '<span class="rtag-new">新学</span><span class="mc-tag">第 ' + dn0 + ' 天</span>';
       line2 = '<span>新学四项：理解 / 跟读 / 复述 / 熏听第 1 轮</span>' +
         (od0 > 0 ? '<span class="mc-tag warn">逾期 ' + od0 + ' 天</span>' : '');
@@ -689,7 +701,7 @@
         tags = '<span class="mc-tag ok">已完成</span>';
       } else {
         var day = diffDays(it.start, t) + 1, n = it.rounds[r] || 0;
-        var od = Math.max(0, diffDays(addDays(it.start, r), t));
+        var od = overdueDays(it, t);
         tags = '<span class="rtag-listen">熏听</span>' +
           '<span class="mc-tag">第 ' + day + ' 天</span>' +
           '<span class="mc-tag round-' + ((r % 5) + 1) + '">第 ' + (r + 1) + ' 轮</span>';
@@ -1159,7 +1171,9 @@
     /* 权限校验：顺序硬锁 / 只改当前这一轮 */
     if (kind === 'read' && !canEditRead(it)) return;
     if (kind === 'retell' && !canEditRetell(it)) return;
-    if (kind === 'listen' && !canEditRound(it, round)) return;
+    /* 今天刚做完的熏听轮（第 2 轮起）允许点勾撤回（满格可再退）；新学第 1 轮仍只读 */
+    var undoToday = kind === 'listen' && round >= 1 && it.lastRoundDate === todayStr() && it.lastRound === round;
+    if (kind === 'listen' && !canEditRound(it, round) && !undoToday) return;
     var dot = tgt && tgt.closest ? tgt.closest('i[data-i]') : null;
     var nv;
     if (cur >= target) {
@@ -1177,6 +1191,8 @@
     else it.rounds[round] = nv;
     it.lastAct = todayStr();
     if (kind === 'listen' && nv >= target) { it.lastRoundDate = todayStr(); it.lastRound = round; }
+    /* 满格后再撤回：今天的完成标记一起撤销，否则当天这一轮被锁只读、还会从今日页消失 */
+    else if (kind === 'listen' && it.lastRoundDate === todayStr() && it.lastRound === round) { it.lastRoundDate = ''; it.lastRound = -1; }
     it.u = Date.now(); DB.u = it.u;
     save(); refresh();
     var sel = '[data-act="step"][data-id="' + it.id + '"][data-kind="' + kind + '"][data-round="' + round + '"]';
